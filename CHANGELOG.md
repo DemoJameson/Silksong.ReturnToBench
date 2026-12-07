@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+* feat: add multilingual support via Silksong.I18N
+
 ## 1.0.6
 * fix: soft lock due to going through a transition before it takes you back to the bench
 

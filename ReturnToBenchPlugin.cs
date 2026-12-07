@@ -2,16 +2,15 @@ using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using TeamCherry.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Silksong.ReturnToBench;
 
+[BepInDependency("org.silksong-modding.i18n")]
 [BepInAutoPlugin(id: "com.demojameson.silksong.returntobench", name: "Return to Bench")]
 public partial class ReturnToBenchPlugin : BaseUnityPlugin {
     private static ReturnToBenchPlugin instance = null!;
@@ -28,14 +27,6 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         logger = Logger;
         harmony = Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
-    }
-
-    private void Start() {
-        MethodInfo original =
-            AccessTools.Method(typeof(Language), nameof(Language.SwitchLanguage), [typeof(LanguageCode)]);
-        HarmonyMethod postfix = new HarmonyMethod(typeof(ReturnToBenchPlugin), nameof(LanguageSwitchLanguage));
-        harmony?.Patch(original, postfix: postfix);
-        LanguageSwitchLanguage(Language._currentLanguage);
     }
 
     private void OnDestroy() {
@@ -95,18 +86,8 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         menuButtonList.entries = entries.ToArray();
 
         var autoLocalizeTextUI = returnButton.GetComponentInChildren<AutoLocalizeTextUI>();
-        autoLocalizeTextUI.TextSheet = Id;
+        autoLocalizeTextUI.TextSheet = $"Mods.{Id}";
         autoLocalizeTextUI.TextKey = PAUSE_BENCH;
-    }
-
-    // [HarmonyPatch(typeof(Language), nameof(Language.SwitchLanguage), typeof(LanguageCode))]
-    // [HarmonyPostfix]
-    // 在 Start 中手动 Hook，否则启动报错
-    private static void LanguageSwitchLanguage(LanguageCode code) {
-        var currentEntrySheets = Language._currentEntrySheets;
-        currentEntrySheets?.TryAdd(Id, new Dictionary<string, string> {
-            { PAUSE_BENCH, code == LanguageCode.ZH ? "返回长椅" : "Return to Bench" }
-        });
     }
 
     [HarmonyPatch]

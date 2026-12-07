@@ -6,19 +6,20 @@ GitHub: [https://github.com/DemoJameson/Silksong.ReturnToBench](https://github.c
 
 ## To install
 
-### Thunderstore
-It should all be handled for you auto-magically.
+### Cogfly
+Install via [Cogfly](https://github.com/Nix-main/Cogfly).
 
 ### Manual
-First install BepInEx to your Silksong folder,
-(note: this will break how thunderstore does things)
+First install BepInEx to your Silksong folder.
 
 You can find it at
-https://github.com/BepInEx/BepInEx/releases
+https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong
 latest stable is currently 5.4.23.4
 
 After unzipping, run the game once, so that the BepInEx folder structure generates
 (ie: there's folders in there apart from just `core`)
 
-Then pull this DLL, or folder including the dll in to 
-`Hollow Knight Silksong\BepInEx\plugins`
+This mod requires [Silksong.I18N](https://github.com/silksong-modding/Silksong.I18N); install it as well.
+
+Then copy the DLL and the `languages` folder into a subfolder such as
+`Hollow Knight Silksong\BepInEx\plugins\DemoJameson-Return_to_Bench`
