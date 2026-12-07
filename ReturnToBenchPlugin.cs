@@ -12,7 +12,6 @@ using UnityEngine.UI;
 
 namespace Silksong.ReturnToBench;
 
-[HarmonyPatch]
 [BepInAutoPlugin(id: "com.demojameson.silksong.returntobench", name: "Return to Bench")]
 public partial class ReturnToBenchPlugin : BaseUnityPlugin {
     private static ReturnToBenchPlugin instance = null!;
@@ -110,88 +109,98 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         });
     }
 
-    [HarmonyPatch(typeof(PauseMenuButton), nameof(PauseMenuButton.OnSubmit))]
-    [HarmonyPostfix]
-    private static void PauseMenuButtonOnSubmit(PauseMenuButton __instance) {
-        if (__instance.gameObject == returnButton && __instance.interactable && __instance.ih.PauseAllowed &&
-            !UIManager.instance.ignoreUnpause) {
-            returningToBench = true;
-        } else {
-            returningToBench = false;
-        }
-    }
-
-    [HarmonyPatch(typeof(HeroController), nameof(HeroController.CanTakeDamage))]
-    [HarmonyPatch(typeof(HeroController), nameof(HeroController.CanTakeDamageIgnoreInvul))]
-    [HarmonyPostfix]
-    private static void HeroControllerCanTakeDamage(ref bool __result) {
-        if (returningToBench) {
-            __result = false;
-        }
-    }
-
-    [HarmonyPatch(typeof(GameManager), nameof(GameManager.PauseGameToggleByMenu))]
-    [HarmonyPostfix]
-    private static IEnumerator GameManagerPauseGameToggleByMenu(IEnumerator __result, GameManager __instance) {
-        var heroController = HeroController.instance;
-        bool origAcceptingInput = heroController.acceptingInput;
-        bool origDead = heroController.cState.dead;
-
-        while (__result.MoveNext()) {
-            if (returningToBench) {
-                heroController.acceptingInput = false;
-                // 避免在蛆池中传送后灵丝UI异常；heroController.Respawn()方法会清除蛆虫状态
-                // 并且heroController.FixedUpdate()中使hero速度为0
-                heroController.cState.dead = true;
-            }
-            yield return __result.Current;
-        }
-
-        if (returningToBench) {
-            if (__instance.IsInSceneTransition || __instance.IsLoadingSceneTransition) {
-                heroController.acceptingInput = origAcceptingInput;
-                heroController.cState.dead = origDead;
+    [HarmonyPatch]
+    private static class Patches {
+        [HarmonyPatch(typeof(PauseMenuButton), nameof(PauseMenuButton.OnSubmit))]
+        [HarmonyPostfix]
+        private static void PauseMenuButtonOnSubmit(PauseMenuButton __instance) {
+            if (__instance.gameObject == returnButton && __instance.interactable && __instance.ih.PauseAllowed &&
+                !UIManager.instance.ignoreUnpause) {
+                returningToBench = true;
+            } else {
                 returningToBench = false;
-                yield break;
+            }
+        }
+
+        [HarmonyPatch(typeof(HeroController), nameof(HeroController.CanTakeDamage))]
+        [HarmonyPostfix]
+        private static void HeroControllerCanTakeDamage(ref bool __result) {
+            if (returningToBench) {
+                __result = false;
+            }
+        }
+
+        [HarmonyPatch(typeof(HeroController), nameof(HeroController.CanTakeDamageIgnoreInvul))]
+        [HarmonyPostfix]
+        private static void HeroControllerCanTakeDamageIgnoreInvul(ref bool __result) {
+            if (returningToBench) {
+                __result = false;
+            }
+        }
+
+        [HarmonyPatch(typeof(GameManager), nameof(GameManager.PauseGameToggleByMenu))]
+        [HarmonyPostfix]
+        private static IEnumerator GameManagerPauseGameToggleByMenu(IEnumerator __result, GameManager __instance) {
+            var heroController = HeroController.instance;
+            bool origAcceptingInput = heroController.acceptingInput;
+            bool origDead = heroController.cState.dead;
+
+            while (__result.MoveNext()) {
+                if (returningToBench) {
+                    heroController.acceptingInput = false;
+                    // 避免在蛆池中传送后灵丝UI异常；heroController.Respawn()方法会清除蛆虫状态
+                    // 并且heroController.FixedUpdate()中使hero速度为0
+                    heroController.cState.dead = true;
+                }
+                yield return __result.Current;
             }
 
-            StopAllSceneMusic();
-            MazeController.ResetSaveData();
-            __instance.ResetSemiPersistentItems();
-            __instance.TimePasses();
-            __instance.ReadyForRespawn(false);
-            __instance.needFirstFadeIn = true;
-        }
-    }
+            if (returningToBench) {
+                if (__instance.IsInSceneTransition || __instance.IsLoadingSceneTransition) {
+                    heroController.acceptingInput = origAcceptingInput;
+                    heroController.cState.dead = origDead;
+                    returningToBench = false;
+                    yield break;
+                }
 
-    [HarmonyPatch(typeof(HeroController), nameof(HeroController.FinishedEnteringScene))]
-    [HarmonyPostfix]
-    private static void HeroControllerFinishedEnteringScene(HeroController __instance) {
-        if (returningToBench) {
-            returningToBench = false;
-            __instance.proxyFSM.SendEvent("HeroCtrl-EnteringScene");
-        }
-    }
-
-    private static void StopAllSceneMusic() {
-        var gameManager = GameManager.instance;
-        gameManager.AudioManager.StopAndClearMusic();
-        gameManager.AudioManager.StopAndClearAtmos();
-        var transform = gameManager.AudioManager.transform.Find("Music");
-        if (!transform) {
-            return;
+                StopAllSceneMusic();
+                MazeController.ResetSaveData();
+                __instance.ResetSemiPersistentItems();
+                __instance.TimePasses();
+                __instance.ReadyForRespawn(false);
+                __instance.needFirstFadeIn = true;
+            }
         }
 
-        var restArea = transform.Find("RestArea")?.GetComponent<PlayMakerFSM>();
-        if (restArea) {
-            restArea.fsm.Finished = false;
-            restArea.SendEventSafe("REST AREA MUSIC STOP FAST");
+        [HarmonyPatch(typeof(HeroController), nameof(HeroController.FinishedEnteringScene))]
+        [HarmonyPostfix]
+        private static void HeroControllerFinishedEnteringScene(HeroController __instance) {
+            if (returningToBench) {
+                returningToBench = false;
+                __instance.proxyFSM.SendEvent("HeroCtrl-EnteringScene");
+            }
         }
 
-        var fleaCaravan = transform.Find("FleaCaravan")?.GetComponent<PlayMakerFSM>();
-        if (fleaCaravan) {
-            fleaCaravan.fsm.Finished = false;
-            fleaCaravan.SendEventSafe("FLEA MUSIC STOP FAST");
+        private static void StopAllSceneMusic() {
+            var gameManager = GameManager.instance;
+            gameManager.AudioManager.StopAndClearMusic();
+            gameManager.AudioManager.StopAndClearAtmos();
+            var transform = gameManager.AudioManager.transform.Find("Music");
+            if (!transform) {
+                return;
+            }
+
+            var restArea = transform.Find("RestArea")?.GetComponent<PlayMakerFSM>();
+            if (restArea) {
+                restArea.fsm.Finished = false;
+                restArea.SendEventSafe("REST AREA MUSIC STOP FAST");
+            }
+
+            var fleaCaravan = transform.Find("FleaCaravan")?.GetComponent<PlayMakerFSM>();
+            if (fleaCaravan) {
+                fleaCaravan.fsm.Finished = false;
+                fleaCaravan.SendEventSafe("FLEA MUSIC STOP FAST");
+            }
         }
     }
 }
