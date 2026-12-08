@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 * feat: add multilingual support via Silksong.I18N
 * fix: clear active boss and battle state when returning to a bench
 * fix: restore the Silk Heart regeneration minimum when returning to a bench, without reducing silk if Sylphsong is unlocked
