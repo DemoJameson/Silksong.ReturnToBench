@@ -157,8 +157,27 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         [HarmonyPostfix]
         private static void HeroControllerFinishedEnteringScene(HeroController __instance) {
             if (returningToBench) {
+                RestoreSilkAtBench(__instance);
                 returningToBench = false;
                 __instance.proxyFSM.SendEvent("HeroCtrl-EnteringScene");
+            }
+        }
+
+        private static void RestoreSilkAtBench(HeroController heroController) {
+            var playerData = heroController.playerData;
+
+            // Without Sylphsong, reset to the game's normal load state before applying the Silk Heart floor.
+            if (!playerData.HasBoundCrestUpgrader) {
+                playerData.silk = 0;
+                playerData.silkParts = 0;
+            }
+
+            // Always enforce the Silk Heart floor. This only adds silk, so Sylphsong never loses energy here.
+            heroController.MaxRegenSilkInstant();
+
+            var silkSpool = GameCameras.instance?.silkSpool;
+            if (silkSpool) {
+                silkSpool.RefreshSilk();
             }
         }
 
