@@ -4,6 +4,7 @@ using HarmonyLib;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
+using TeamCherry.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -86,8 +87,7 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         menuButtonList.entries = entries.ToArray();
 
         var autoLocalizeTextUI = returnButton.GetComponentInChildren<AutoLocalizeTextUI>();
-        autoLocalizeTextUI.TextSheet = $"Mods.{Id}";
-        autoLocalizeTextUI.TextKey = PAUSE_BENCH;
+        autoLocalizeTextUI.Text = new LocalisedString($"Mods.{Id}", PAUSE_BENCH);
     }
 
     [HarmonyPatch]
@@ -144,12 +144,13 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
                     yield break;
                 }
 
+                SuppressHeroCollisionForRespawn(heroController);
+                AbortActiveBossBattle();
                 StopAllSceneMusic();
-                MazeController.ResetSaveData();
-                __instance.ResetSemiPersistentItems();
-                __instance.TimePasses();
-                __instance.ReadyForRespawn(false);
                 __instance.needFirstFadeIn = true;
+                // PlayerDead normally runs after HeroController.Die, which disables pause.
+                heroController.playerData.disablePause = true;
+                __instance.StartCoroutine(__instance.PlayerDead(0f));
             }
         }
 
@@ -158,8 +159,31 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
         private static void HeroControllerFinishedEnteringScene(HeroController __instance) {
             if (returningToBench) {
                 RestoreSilkAtBench(__instance);
+                ResetBossDeathFlags();
                 returningToBench = false;
                 __instance.proxyFSM.SendEvent("HeroCtrl-EnteringScene");
+            }
+        }
+
+        private static void SuppressHeroCollisionForRespawn(HeroController heroController) {
+            HeroBox.Inactive = true;
+            heroController.heroBox.HeroBoxOff();
+            heroController.Body.bodyType = RigidbodyType2D.Kinematic;
+            heroController.gameObject.layer = 2;
+        }
+
+        private static void ResetBossDeathFlags() {
+            // The death notification sets a boss-local FSM bool. A scene reload normally
+            // clears it, but clear it explicitly in case the bench is in the same scene.
+            var activeScene = SceneManager.GetActiveScene();
+            foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)) {
+                if (!fsm || fsm.gameObject.scene != activeScene) {
+                    continue;
+                }
+                var deadFlag = fsm.FsmVariables.FindFsmBool("Hornet Is Dead");
+                if (deadFlag != null) {
+                    deadFlag.Value = false;
+                }
             }
         }
 
@@ -178,6 +202,46 @@ public partial class ReturnToBenchPlugin : BaseUnityPlugin {
             var silkSpool = GameCameras.instance?.silkSpool;
             if (silkSpool) {
                 silkSpool.RefreshSilk();
+            }
+        }
+
+        private static bool HasActiveBossBattle() {
+            if (BossSceneController.IsBossScene) {
+                return true;
+            }
+            if (Object.FindObjectsByType<BattleScene>(FindObjectsSortMode.None).Length > 0) {
+                return true;
+            }
+            if (Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None).Any(fsm => fsm && fsm.FsmName == "BG Control")) {
+                return true;
+            }
+            foreach (var register in Object.FindObjectsByType<EventRegister>(FindObjectsSortMode.None)) {
+                if (register && register.SubscribedEvent == "HORNET DEATH") {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void AbortActiveBossBattle() {
+            if (!HasActiveBossBattle()) {
+                return;
+            }
+
+            // Mirror the global events sent by HeroController.Die. This tells boss and
+            // arena FSMs that Hornet died without applying death penalties or spawning
+            // a corpse. HORNET DEATH is the event used by boss EventRegisters.
+            EventRegister.SendEvent(EventRegisterEvents.HeroDeath);
+            EventRegister.SendEvent("HORNET DEATH");
+            EventRegister.SendEvent(EventRegisterEvents.FsmCancel);
+
+            // Battle gates are separate FSMs and can remain closed when the respawn
+            // scene is the same scene as the active battle. Request the quick-open
+            // transition before the scene reload.
+            foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)) {
+                if (fsm && fsm.FsmName == "BG Control") {
+                    fsm.SendEvent("BG QUICK OPEN");
+                }
             }
         }
 
